@@ -196,6 +196,11 @@ async def chat_completions(request: ChatCompletionRequest):  # type: ignore[retu
     engine = get_engine()
     _validate_request(request)
     prompt = engine.format_prompt(request.messages)
+    # Checked before streaming starts, while the status code can still be set
+    try:
+        engine.check_request_fits(prompt, request.max_tokens)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if request.stream:
         return StreamingResponse(

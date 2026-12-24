@@ -334,6 +334,24 @@ class LLMEngine:
     # Phase 8：单步接口（供 AsyncEngine / HTTP 服务使用）
     # ------------------------------------------------------------------
 
+    def check_request_fits(self, prompt: str, max_new_tokens: int) -> list[int]:
+        """
+        Return the prompt's token ids, or raise ValueError if the request needs
+        more KV blocks than the engine has in total.
+
+        Such a request can never run. Rejecting it here keeps step() from raising,
+        which would stop the AsyncEngine loop for every other request.
+        """
+        prompt_token_ids = self._tokenize(prompt)
+        total_tokens = len(prompt_token_ids) + max_new_tokens
+        capacity = self.config.num_gpu_blocks * self.config.block_size
+        if total_tokens > capacity:
+            raise ValueError(
+                f"Request needs {total_tokens} tokens ({len(prompt_token_ids)} prompt + "
+                f"{max_new_tokens} max_tokens), but the KV cache holds {capacity}."
+            )
+        return prompt_token_ids
+
     def add_request(
         self,
         prompt: str,
@@ -353,6 +371,7 @@ class LLMEngine:
         与 step() 配合使用，实现流式/异步推理。
         不得与 generate() 同时混用——同一时刻只用一种接口。
         """
+        prompt_token_ids = self.check_request_fits(prompt, max_new_tokens)
         if request_id is None:
             request_id = str(uuid4())
         request = Request(
@@ -367,7 +386,7 @@ class LLMEngine:
         )
         state = RequestState(
             request=request,
-            prompt_token_ids=self._tokenize(prompt),
+            prompt_token_ids=prompt_token_ids,
         )
         self.scheduler.add_request(state)
         self._step_states[request_id] = state

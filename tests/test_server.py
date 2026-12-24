@@ -173,6 +173,26 @@ async def test_unsupported_stop_returns_400(client: httpx.AsyncClient):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+async def test_oversized_request_returns_400_and_server_keeps_working(
+    client: httpx.AsyncClient, stream: bool
+):
+    """A request that can never fit in the KV cache must not stop the server."""
+    payload = {
+        "model": "mini-infer",
+        "messages": [{"role": "user", "content": "hello"}],
+        "max_tokens": 32 * 256 + 1,  # more than the whole KV cache of the fixture
+        "stream": stream,
+    }
+    resp = await client.post("/v1/chat/completions", json=payload)
+    assert resp.status_code == 400
+
+    payload.update(max_tokens=3, stream=False)
+    resp = await client.post("/v1/chat/completions", json=payload)
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_server_can_start_without_injected_config():
     """不经过 serve.py 注入 config 时，server.py 默认回退到 dry_run 配置。"""
     had_config = hasattr(app.state, "engine_config")
