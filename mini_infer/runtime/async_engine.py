@@ -115,6 +115,10 @@ class AsyncEngine:
         """供 HTTP 层在处理请求前做快速健康检查。"""
         self._raise_if_unhealthy()
 
+    def check_request_fits(self, prompt: str, max_new_tokens: int) -> None:
+        """Raise ValueError if the request can never fit in the KV cache."""
+        self._engine.check_request_fits(prompt, max_new_tokens)
+
     async def generate_stream_events(
         self,
         prompt: str,
